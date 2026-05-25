@@ -1,0 +1,56 @@
+# -----------------------------------------------------------------------
+# Dockerfile — Service Interface Streamlit (CNPS Classifier)
+# -----------------------------------------------------------------------
+
+FROM python:3.11-slim
+
+LABEL maintainer="CNPS Cameroun"
+LABEL description="Interface Streamlit — classification de documents CNPS"
+LABEL version="1.0.0"
+
+WORKDIR /app
+
+# Dépendances système minimales (Pillow, PyMuPDF)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libglib2.0-0 \
+        libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Dépendances Python (uniquement celles nécessaires au frontend)
+COPY requirements.txt .
+RUN pip install --upgrade pip \
+ && pip install --no-cache-dir \
+        streamlit>=1.33.0 \
+        plotly>=5.20.0 \
+        requests>=2.31.0 \
+        pymupdf>=1.23.0 \
+        Pillow>=10.0.0 \
+        pandas>=2.2.0
+
+# Code source
+COPY app/  ./app/
+COPY src/  ./src/
+
+# Configuration Streamlit (thème, serveur)
+COPY .streamlit/config.toml .streamlit/config.toml
+
+RUN mkdir -p .streamlit
+
+# Utilisateur non-root
+RUN useradd -m -u 1001 cnps \
+ && chown -R cnps:cnps /app
+USER cnps
+
+# URL de l'API FastAPI (surchargée par docker-compose)
+ENV CNPS_API_URL=http://api:8000
+ENV PYTHONPATH=/app
+
+EXPOSE 8501
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"
+
+CMD ["streamlit", "run", "app/main.py", \
+     "--server.port=8501", \
+     "--server.address=0.0.0.0", \
+     "--server.headless=true"]

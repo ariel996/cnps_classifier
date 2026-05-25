@@ -1,0 +1,78 @@
+# -----------------------------------------------------------------------
+# Dockerfile — Service API FastAPI (CNPS Classifier)
+# -----------------------------------------------------------------------
+# Multi-stage build :
+#   stage 1 (builder) : installation des dépendances Python
+#   stage 2 (runtime) : image allégée sans outils de build
+# -----------------------------------------------------------------------
+
+# ── Stage 1 : builder ──────────────────────────────────────────────────
+FROM python:3.11-slim AS builder
+
+WORKDIR /build
+
+# Dépendances système nécessaires pour la compilation des wheels
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc \
+        g++ \
+        libglib2.0-0 \
+        libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copie et installation des dépendances Python dans un répertoire isolé
+COPY requirements.txt .
+RUN pip install --upgrade pip \
+ && pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+
+# ── Stage 2 : runtime ──────────────────────────────────────────────────
+FROM python:3.11-slim AS runtime
+
+LABEL maintainer="CNPS Cameroun"
+LABEL description="API FastAPI — classification de documents CNPS"
+LABEL version="1.0.0"
+
+WORKDIR /app
+
+# Dépendances système runtime (Tesseract OCR + langues + libGL)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        tesseract-ocr \
+        tesseract-ocr-fra \
+        tesseract-ocr-eng \
+        libglib2.0-0 \
+        libgl1 \
+        libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copie des dépendances Python installées au stage builder
+COPY --from=builder /install /usr/local
+
+# Copie du code source
+COPY src/       ./src/
+COPY data/processed/ ./data/processed/
+
+# Le répertoire models/ est monté en volume (voir docker-compose.yml)
+RUN mkdir -p models data/processed
+
+# Utilisateur non-root pour la sécurité
+RUN useradd -m -u 1001 cnps
+RUN chown -R cnps:cnps /app
+USER cnps
+
+# Variables d'environnement par défaut (surchargées par docker-compose)
+ENV MODEL_PATH=models/baseline_svm.pkl
+ENV MODEL_TYPE=baseline
+ENV FEEDBACK_CSV=data/processed/feedback.csv
+ENV LOG_LEVEL=INFO
+ENV PYTHONPATH=/app
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+
+CMD ["uvicorn", "src.api.main:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8000", \
+     "--workers", "2", \
+     "--log-level", "info"]

@@ -1,0 +1,41 @@
+# Environnements virtuels
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Git
+.git/
+.gitignore
+
+# Tests et couverture
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Données brutes (potentiellement volumineuses)
+data/raw/
+
+# Notebooks (non nécessaires en prod)
+notebooks/
+
+# Secrets locaux
+.streamlit/secrets.toml
+.env
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
